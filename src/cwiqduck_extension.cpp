@@ -23,6 +23,7 @@
 
 #include <errno.h>
 #include <cstring>
+#include <iostream>
 
 namespace duckdb {
 
