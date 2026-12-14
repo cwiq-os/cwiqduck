@@ -317,7 +317,7 @@ S3RedirectInfo ConvertLocalPathToS3(const string &local_path) {
 	}
 
 	info.content_length = st.st_size;
-	info.last_modified_time = st.st_mtime;
+	info.last_modified_time = Timestamp::FromEpochSeconds(static_cast<int64_t>(st.st_mtime));
 
 	return info;
 #endif
