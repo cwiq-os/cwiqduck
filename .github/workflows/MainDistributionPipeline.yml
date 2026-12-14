@@ -13,11 +13,11 @@ concurrency:
 
 jobs:
   duckdb-stable-build:
-    name: Build extension binaries (v1.5.3)
-    uses: duckdb/extension-ci-tools/.github/workflows/_extension_distribution.yml@main
+    name: Build extension binaries (v2.0.1)
+    uses: duckdb/extension-ci-tools/.github/workflows/_extension_distribution.yml@v2.0-cyanoptera
     with:
-      duckdb_version: v1.5.3
-      ci_tools_version: main
+      duckdb_version: v2.0.1
+      ci_tools_version: v2.0-cyanoptera
       extension_name: cwiqduck
       exclude_archs: "windows_amd64_rtools;windows_amd64;windows_amd64_mingw;wasm_mvp;wasm_eh;wasm_threads;osx_amd64;osx_arm64"
 
@@ -32,9 +32,41 @@ jobs:
 
   code-quality-check:
     name: Code Quality Check
-    uses: duckdb/extension-ci-tools/.github/workflows/_extension_code_quality.yml@main
+    uses: duckdb/extension-ci-tools/.github/workflows/_extension_code_quality.yml@v2.0-cyanoptera
     with:
-      duckdb_version: v1.5.3
-      ci_tools_version: main
+      duckdb_version: v2.0.1
+      ci_tools_version: v2.0-cyanoptera
       extension_name: cwiqduck
       format_checks: 'format;tidy'
+
+  # The reusable distribution workflow only runs test/sql. This job runs the C++ suite in
+  # test/cpp with getxattr + S3 mocked (see test/README.md).
+  mock-tests:
+    name: Mock-backed C++ tests (v2.0.1)
+    runs-on: ubuntu-latest
+    env:
+      GEN: ninja
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build ccache libssl-dev
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: mock-tests-ccache-${{ hashFiles('.git/modules/duckdb/HEAD') }}-${{ github.sha }}
+          restore-keys: |
+            mock-tests-ccache-${{ hashFiles('.git/modules/duckdb/HEAD') }}-
+            mock-tests-ccache-
+
+      - name: Build release
+        run: make release
+
+      - name: Run mock tests
+        run: make test_mock

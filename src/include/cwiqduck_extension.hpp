@@ -100,7 +100,7 @@ private:
 public:
 	S3RedirectFileHandle(FileSystem &fs, DatabaseInstance &db, const string &s3_url, idx_t content_length,
 	                     timestamp_t last_modified, optional_ptr<FileOpener> opener);
-	virtual ~S3RedirectFileHandle() {};
+	~S3RedirectFileHandle() override {};
 
 	void Close() override;
 
@@ -113,7 +113,9 @@ public:
 	FileType GetType();
 	timestamp_t GetLastModifiedTime();
 	idx_t GetFileSize();
-	bool CanSeek();
+	// FileHandle::CanSeek() is virtual only from DuckDB v2.0; marking this `override` would break the
+	// v1.4.0 backport build, so suppress the override checks instead.
+	bool CanSeek(); // NOLINT(modernize-use-override,clang-diagnostic-inconsistent-missing-override)
 	void Sync();
 	void Write(void *buffer, idx_t nr_bytes, idx_t location);
 	int64_t Write(void *buffer, idx_t nr_bytes);
@@ -128,7 +130,7 @@ private:
 	LocalFileSystem local_fs;
 
 public:
-	S3RedirectProtocolFileSystem(DatabaseInstance &db) : db_instance(db) {};
+	explicit S3RedirectProtocolFileSystem(DatabaseInstance &db) : db_instance(db) {};
 
 	unique_ptr<FileHandle> OpenFile(const string &path, FileOpenFlags flags,
 	                                optional_ptr<FileOpener> opener = nullptr) override;
@@ -155,7 +157,7 @@ public:
 	timestamp_t GetLastModifiedTime(FileHandle &handle) override;
 	vector<OpenFileInfo> Glob(const string &path, FileOpener *opener = nullptr) override;
 
-	NotImplementedException NotImplemented(const std::string where) const {
+	NotImplementedException NotImplemented(const std::string &where) const {
 		return NotImplementedException(where + "not supported for s3redirect:// protocol");
 	};
 

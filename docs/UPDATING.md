@@ -4,12 +4,19 @@ will inevitably come a time when a new DuckDB is released and the extension repo
 as follows:
 
 - Bump submodules
-  - `./duckdb` should be set to latest tagged release
-  - `./extension-ci-tools` should be set to updated branch corresponding to latest DuckDB release. So if you're building for DuckDB `v1.1.0` there will be a branch in `extension-ci-tools` named `v1.1.0` to which you should check out. 
-- Bump versions in `./github/workflows`
-  - `duckdb_version` input in `duckdb-stable-build` job in `MainDistributionPipeline.yml` should be set to latest tagged release
-  - `duckdb_version` input in `duckdb-stable-deploy` job in `MainDistributionPipeline.yml` should be set to latest tagged release
-  - the reusable workflow `duckdb/extension-ci-tools/.github/workflows/_extension_distribution.yml` for the `duckdb-stable-build` job should be set to latest tagged release
+  - `./duckdb` should be set to latest tagged release (e.g. `v2.0.1`)
+  - `./extension-ci-tools` should be set to the branch matching that DuckDB release series. Since v1.5, these
+    branches are named `v<major>.<minor>-<codename>` (e.g. `v2.0-cyanoptera` for v2.0.x, `v1.5-variegata` for v1.5.x),
+    not after the exact release tag. Older releases used per-release branches such as `v1.1.0`. To find the branch, list
+    the branches with `git ls-remote https://github.com/duckdb/extension-ci-tools.git`, or copy the submodule commit
+    that [duckdb/extension-template](https://github.com/duckdb/extension-template) pins on `main`.
+- Bump versions in `.github/workflows/MainDistributionPipeline.yml`, for both the `duckdb-stable-build` and
+  `code-quality-check` jobs:
+  - `duckdb_version` should be set to latest tagged release (e.g. `v2.0.1`)
+  - `ci_tools_version` and the `@<ref>` on the reusable `duckdb/extension-ci-tools/.github/workflows/_extension_*.yml`
+    workflow should both be set to the `extension-ci-tools` branch above (e.g. `@v2.0-cyanoptera`)
+  - also update the version shown in the `duckdb-stable-build` job's `name`
+  - leave the `duckdb-1-4-0-backport-build` job alone; it keeps the v1.4.0 code path compiling
 
 # API changes
 DuckDB extensions built with this extension template are built against the internal C++ API of DuckDB. This API is not guaranteed to be stable.

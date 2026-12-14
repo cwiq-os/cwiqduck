@@ -11,6 +11,7 @@
 #endif
 #include "duckdb/common/file_system.hpp"
 #include "duckdb/common/local_file_system.hpp"
+#include "duckdb/common/numeric_utils.hpp"
 #include "duckdb/common/string_util.hpp"
 #include "duckdb/function/scalar_function.hpp"
 #include "duckdb/logging/log_manager.hpp"
@@ -23,6 +24,7 @@
 
 #include <errno.h>
 #include <cstring>
+#include <iostream>
 
 namespace duckdb {
 
@@ -183,8 +185,9 @@ bool S3RedirectProtocolFileSystem::FileExists(const string &filename, optional_p
 
 bool S3RedirectProtocolFileSystem::CanHandleFile(const string &fpath) {
 #ifdef __linux__
-	if (StringUtil::StartsWith(fpath, "http")) // Check if file is already a URL
+	if (StringUtil::StartsWith(fpath, "http")) { // Check if file is already a URL
 		return false;
+	}
 
 	// Check if file is in CWIQFS
 	const char *xattr_name = "system.cwiqfs.s3_url";
@@ -233,7 +236,7 @@ idx_t S3RedirectProtocolFileSystem::SeekPosition(FileHandle &handle) {
 int64_t S3RedirectProtocolFileSystem::GetFileSize(FileHandle &handle) {
 	auto *h = dynamic_cast<S3RedirectFileHandle *>(&handle);
 	if (h) {
-		return h->GetFileSize();
+		return NumericCast<int64_t>(h->GetFileSize());
 	}
 	throw InternalException("Invalid handle type in S3RedirectProtocolFileSystem");
 }
@@ -314,7 +317,7 @@ S3RedirectInfo ConvertLocalPathToS3(const string &local_path) {
 	}
 
 	info.content_length = st.st_size;
-	info.last_modified_time = st.st_mtime;
+	info.last_modified_time = Timestamp::FromEpochSeconds(static_cast<int64_t>(st.st_mtime));
 
 	return info;
 #endif
@@ -346,13 +349,13 @@ static void LoadInternal(DatabaseInstance &db) {
 	Connection con(db);
 	auto result = con.Query("LOAD httpfs");
 	if (result->HasError()) {
-		std::cout << "Warning: Could not load httpfs: " << result->GetError() << std::endl;
+		std::cout << "Warning: Could not load httpfs: " << result->GetError() << '\n';
 		// Try to install and load
 		con.Query("INSTALL httpfs");
 		con.Query("LOAD httpfs");
 	}
 
-	std::cout << "cwiqduck extension enabled" << std::endl;
+	std::cout << "cwiqduck extension enabled" << '\n';
 
 	// Register our native log type so users can scope logging via `CALL enable_logging('cwiqduck')`
 	// and filter duckdb_logs by log_type. RegisterLogType throws on a duplicate (e.g. reload), so

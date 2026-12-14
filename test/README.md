@@ -33,12 +33,26 @@ external seams mocked, so no CWIQ FS mount or real S3 object is needed:
 - **The "remote" S3 object** is a real local file addressed with a `file://` URL, so the
   redirect target is served by `LocalFileSystem` with no network.
 
-`test/run_with_mock.sh` builds the shim, generates fixtures (a garbled local "mount" file
-plus an intact `file://` target, and error-injection paths), writes the shim config, then
-builds and runs the **C++ unit tests** (`test/cpp/test_cwiqduck.cpp`): `ConvertLocalPathToS3`
-happy path and error messages (`ENODATA`/`ENOENT`/`EACCES`/`ENOTSUP`/empty), `CanHandleFile`
-gating, read redirection bytes (positional reads exercise the borrow pool), write fallback
-to a local handle, handle `Write`/`Truncate` throwing, and directory-op delegation.
+`test/run_with_mock.sh` builds the shim, generates fixtures (garbled local "mount" files
+plus intact `file://` targets for a CSV and a multi-row-group Parquet file, a dangling
+redirect, and error-injection paths), writes the shim config, then builds and runs the
+**C++ unit tests** (`test/cpp/test_cwiqduck.cpp`). They cover:
+
+- `ConvertLocalPathToS3`: happy path, and error messages for `ENODATA`/`ENOENT`/`EACCES`/
+  `ENOTSUP`/empty value/unknown errno.
+- `CanHandleFile`/`FileExists` gating, `Glob` and directory-op delegation to the local FS.
+- `OpenFile`: read redirection, write fallback to a local handle, and wrapping of failures
+  (xattr lookup, missing redirect target) as `Failed to redirect to S3`.
+- Handle semantics: sequential `Read`/`Seek`/`SeekPosition`, positional reads at offsets and
+  to EOF (the borrow pool), size/mtime from the local inode, `Close()` with a populated pool,
+  and handle `Write`/`Truncate` throwing.
+- SQL end-to-end through DuckDB's FS dispatch, with the extension statically loaded:
+  `read_csv` and `read_parquet` on mount paths, `COPY ... TO` a mount path falling back to a
+  local write, and redirect errors reaching the user.
+
+The suite builds against the static archives from `make release`, so it needs that build and
+also uses the built `duckdb` CLI to generate the Parquet fixture. CI runs it in the
+`mock-tests` job of `.github/workflows/MainDistributionPipeline.yml`.
 
 The mount file's bytes are deliberately garbled (same length, different content) so a
 correct read can only have come from the redirect target, not the on-disk file.
