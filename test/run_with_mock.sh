@@ -47,6 +47,20 @@ if [[ "$(wc -c < "$FIX/target/data.csv")" != "$(wc -c < "$FIX/mount/data.csv")" 
 	exit 1
 fi
 
+# Distinct mount mtime so tests can prove GetLastModifiedTime comes from the local inode.
+touch -d '2020-01-02 03:04:05 UTC' "$FIX/mount/data.csv"
+printf 'stale\n' > "$FIX/mount/dangling.csv" # local inode exists; redirect target does not
+
+# Parquet: several row groups so the reader issues many positional reads. The mount copy
+# is same-size random bytes, so only a redirected read can parse.
+DUCKDB_CLI="$BUILD_DIR/duckdb"
+if [[ ! -x "$DUCKDB_CLI" ]]; then
+	echo "error: $DUCKDB_CLI not found — run 'make release' first." >&2
+	exit 1
+fi
+"$DUCKDB_CLI" -c "COPY (SELECT range AS id, 'name_' || range AS name FROM range(10000)) TO '$FIX/target/data.parquet' (FORMAT parquet, ROW_GROUP_SIZE 2048)"
+head -c "$(wc -c < "$FIX/target/data.parquet")" /dev/urandom > "$FIX/mount/data.parquet"
+
 # --- mock config: path<TAB>{file://url | ERRNO=NAME | EMPTY} ----------------
 # tmpfs (/tmp) returns ENOTSUP for system.* xattrs, so error cases are injected by the
 # shim rather than relying on the host filesystem's behaviour.
@@ -54,19 +68,24 @@ CFG="$FIX/mock.cfg"
 {
 	printf '%s\tfile://%s\n' "$FIX/mount/data.csv"     "$FIX/target/data.csv"
 	printf '%s\tfile://%s\n' "$FIX/mount/writable.csv" "$FIX/target/unused.csv"
+	printf '%s\tfile://%s\n' "$FIX/mount/data.parquet" "$FIX/target/data.parquet"
+	printf '%s\tfile://%s\n' "$FIX/mount/dangling.csv" "$FIX/target/does_not_exist.csv"
+	printf '%s\tfile://%s\n' "$FIX/mount/copy_out.csv" "$FIX/target/unused2.csv"
 	printf '%s\tERRNO=ENODATA\n' "$FIX/err/enodata"
 	printf '%s\tERRNO=ENOENT\n'  "$FIX/err/enoent"
 	printf '%s\tERRNO=EACCES\n'  "$FIX/err/eacces"
 	printf '%s\tERRNO=ENOTSUP\n' "$FIX/err/enotsup"
 	printf '%s\tEMPTY\n'         "$FIX/err/empty"
+	printf '%s\tERRNO=EIO\n'     "$FIX/err/eio"
 } > "$CFG"
 
 # --- build the C++ unit tests (link every duckdb archive in one group) ------
 CPP_BIN="$FIX/test_cwiqduck"
 echo "==> building C++ unit tests"
 ARCHIVES=$(find "$BUILD_DIR" -name '*.a' | grep -vE 'dummy_static|sqlite3_api_wrapper')
-"$CXX_BIN" -std=c++11 -O0 test/cpp/test_cwiqduck.cpp \
+"$CXX_BIN" -std=c++17 -O0 test/cpp/test_cwiqduck.cpp \
 	-I duckdb/src/include -I duckdb/third_party/catch -I duckdb/test/include -I src/include \
+	-I duckdb/extension/core_functions/include -I duckdb/extension/parquet/include \
 	-Wl,--start-group $ARCHIVES -Wl,--end-group \
 	-lssl -lcrypto -lpthread -ldl -lm \
 	-o "$CPP_BIN"

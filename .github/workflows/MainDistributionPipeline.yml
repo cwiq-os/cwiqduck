@@ -38,3 +38,35 @@ jobs:
       ci_tools_version: v2.0-cyanoptera
       extension_name: cwiqduck
       format_checks: 'format;tidy'
+
+  # The reusable distribution workflow only runs test/sql. This job runs the C++ suite in
+  # test/cpp with getxattr + S3 mocked (see test/README.md).
+  mock-tests:
+    name: Mock-backed C++ tests (v2.0.1)
+    runs-on: ubuntu-latest
+    env:
+      GEN: ninja
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build ccache libssl-dev
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: mock-tests-ccache-${{ hashFiles('.git/modules/duckdb/HEAD') }}-${{ github.sha }}
+          restore-keys: |
+            mock-tests-ccache-${{ hashFiles('.git/modules/duckdb/HEAD') }}-
+            mock-tests-ccache-
+
+      - name: Build release
+        run: make release
+
+      - name: Run mock tests
+        run: make test_mock
